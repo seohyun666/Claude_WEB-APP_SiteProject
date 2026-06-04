@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>카뜨 명당 지도 🧶</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100%; height: 100%; overflow: hidden; font-family: 'Noto Sans KR', sans-serif; -webkit-font-smoothing: antialiased; }
+
+:root {
+  --white:       #ffffff;
+  --off:         #f8f8f8;
+  --border:      #ebebeb;
+  --border2:     #e0e0e0;
+  --pink:        #e8496e;
+  --pink-s:      #fce8ed;
+  --pink-m:      #f5c0cc;
+  --pink-d:      #c03058;
+  --t9:          #111111;
+  --t6:          #555555;
+  --t4:          #999999;
+  --os:          #fff3e8; --oc: #e07820;
+  --gs:          #e8f5ec; --gc: #2e7a46;
+  --ps:          #f0eaf8; --pc: #6030a8;
+  --r-pill:      999px;
+  --r-sm:        8px;
+  --r-md:        14px;
+  --r-lg:        20px;
+  --r-xl:        28px;
+  --sh-sm:       0 2px 8px rgba(0,0,0,.09);
+  --sh-md:       0 4px 20px rgba(0,0,0,.11);
+  --sh-lg:       0 8px 36px rgba(0,0,0,.14);
+  --sh-pk:       0 4px 18px rgba(232,73,110,.25);
+  --HH:          58px;  /* header height */
+  --FH:          50px;  /* filter height */
+  --TH:          108px; /* total top = HH + FH */
+  --PW:          340px; /* panel width desktop */
+}
+
+/* ─── FIXED TOP BAR ─── */
+#topbar {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  height: var(--TH);
+  z-index: 500;
+  background: var(--white);
+}
+
+.header {
+  height: var(--HH);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+.logo { display: flex; align-items: center; gap: 9px; }
+.logo-ball {
+  width: 34px; height: 34px; background: var(--pink); border-radius: 11px;
+  display: flex; align-items: center; justify-content: center; font-size: 17px; flex-shrink: 0;
+}
+.logo-text { font-family: 'Gowun Dodum', serif; font-size: 17px; letter-spacing: -.2px; color: var(--t9); line-height: 1; }
+.logo-text b { color: var(--pink); }
+.logo-sub { font-size: 10px; color: var(--t4); margin-top: 2px; }
+.header-stat { font-size: 12px; color: var(--t4); font-weight: 500; }
+.header-stat strong { color: var(--pink); font-weight: 700; }
+
+.filter-bar {
+  height: var(--FH);
+  display: flex; align-items: center; gap: 7px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto; scrollbar-width: none;
+}
+.filter-bar::-webkit-scrollbar { display: none; }
+.filter-btn {
+  flex-shrink: 0; height: 30px; padding: 0 13px;
+  border-radius: var(--r-pill); border: 1.5px solid var(--border2);
+  background: var(--white); color: var(--t6);
+  font-family: 'Noto Sans KR', sans-serif; font-size: 12px; font-weight: 500;
+  cursor: pointer; white-space: nowrap; transition: all .18s ease;
+}
+.filter-btn:hover { border-color: var(--pink); color: var(--pink); background: var(--pink-s); }
+.filter-btn.on { background: var(--pink); border-color: var(--pink); color: var(--white); font-weight: 700; box-shadow: var(--sh-pk); }
+
+/* ─── MAP: fills entire viewport below topbar ─── */
+#map {
+  position: fixed;
+  top: var(--TH);
+  left: 0;
+  bottom: 0;
+  right: 0;   /* desktop: overridden below */
+  z-index: 1;
+}
+@media (min-width: 768px) {
+  #map { right: var(--PW); }
+}
+@media (min-width: 1200px) {
+  :root { --PW: 380px; }
+}
+
+/* Leaflet tweaks */
+.leaflet-container { font-family: 'Noto Sans KR', sans-serif; }
+.leaflet-control-zoom { border-radius: 12px !important; overflow: hidden; box-shadow: var(--sh-md) !important; border: none !important; }
+.leaflet-control-zoom a { border-color: var(--border) !important; color: var(--t9) !important; font-size: 15px !important; width: 30px !important; height: 30px !important; line-height: 28px !important; }
+.leaflet-control-attribution { font-size: 9px !important; background: rgba(255,255,255,.8) !important; border-radius: 6px 0 0 0 !important; }
+
+/* ─── YARN PIN MARKER ─── */
+.ypin { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
+.ypin-ball {
+  width: 40px; height: 40px; border-radius: 50%;
+  background: var(--white); border: 2.5px solid var(--pink);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px; box-shadow: var(--sh-sm);
+  transition: transform .18s cubic-bezier(.34,1.56,.64,1), box-shadow .18s, background .18s;
+}
+.ypin:hover .ypin-ball, .ypin.active .ypin-ball {
+  transform: scale(1.2); box-shadow: var(--sh-pk); background: var(--pink-s);
+}
+.ypin.active .ypin-ball { background: var(--pink); }
+.ypin-label {
+  margin-top: 3px; font-size: 10px; font-weight: 700; color: var(--t9);
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: var(--r-pill); padding: 2px 7px;
+  white-space: nowrap; box-shadow: 0 1px 3px rgba(0,0,0,.08);
+  pointer-events: none;
+}
+.ypin.active .ypin-label { background: var(--pink); color: var(--white); border-color: var(--pink); }
+
+/* ─── DESKTOP SIDE PANEL ─── */
+#panel {
+  position: fixed;
+  top: var(--TH); right: 0; bottom: 0;
+  width: var(--PW);
+  background: var(--white);
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  overflow: hidden; z-index: 10;
+}
+@media (max-width: 767px) { #panel { display: none; } }
+
+.panel-hd {
+  padding: 15px 15px 11px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.panel-hd-title { font-family: 'Gowun Dodum', serif; font-size: 15px; color: var(--t9); margin-bottom: 2px; }
+.panel-hd-sub { font-size: 11px; color: var(--t4); }
+
+/* Card list */
+.clist {
+  flex: 1; overflow-y: auto; padding: 8px 8px 20px;
+  scrollbar-width: thin; scrollbar-color: var(--pink-m) transparent;
+}
+.clist::-webkit-scrollbar { width: 3px; }
+.clist::-webkit-scrollbar-thumb { background: var(--pink-m); border-radius: 3px; }
+
+.pcard {
+  display: flex; align-items: flex-start; gap: 11px;
+  padding: 11px 12px; border-radius: var(--r-md);
+  border: 1.5px solid transparent;
+  cursor: pointer; transition: all .18s ease; margin-bottom: 4px;
+}
+.pcard:hover { background: var(--off); border-color: var(--border); }
+.pcard.active { background: var(--pink-s); border-color: var(--pink-m); }
+.pcard.hidden { display: none; }
+
+.pcard-ico {
+  width: 42px; height: 42px; border-radius: 13px;
+  background: var(--off); display: flex; align-items: center; justify-content: center;
+  font-size: 21px; flex-shrink: 0; transition: background .18s;
+}
+.pcard.active .pcard-ico { background: var(--pink-m); }
+.pcard-body { flex: 1; min-width: 0; }
+.pcard-top { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; }
+.pcard-name { font-size: 13px; font-weight: 700; color: var(--t9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.pcard-addr { font-size: 10.5px; color: var(--t4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-bottom: 3px; }
+.pcard-hours { font-size: 10px; color: var(--t4); display: flex; align-items: center; gap: 4px; }
+.pcard-hours .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--gc); flex-shrink: 0; }
+
+.tag {
+  font-size: 9.5px; font-weight: 700; padding: 2px 8px;
+  border-radius: var(--r-pill); flex-shrink: 0; letter-spacing: .2px;
+}
+.tag.cafe     { background: var(--os); color: var(--oc); }
+.tag.outdoor  { background: var(--gs); color: var(--gc); }
+.tag.workshop { background: var(--ps); color: var(--pc); }
+
+/* ─── DETAIL PANEL (slides in over card list) ─── */
+.dpanel {
+  position: absolute; inset: 0;
+  background: var(--white); z-index: 20;
+  transform: translateX(100%);
+  transition: transform .3s cubic-bezier(.32,1,.64,1);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.dpanel.open { transform: translateX(0); }
+
+.dnav {
+  display: flex; align-items: center; gap: 10px;
+  padding: 13px 13px 10px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+}
+.back-btn {
+  width: 30px; height: 30px; border-radius: 50%;
+  background: var(--off); border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; color: var(--t9); transition: background .15s;
+}
+.back-btn:hover { background: var(--pink-s); color: var(--pink); }
+.back-lbl { font-size: 12px; color: var(--t4); }
+
+.dscroll {
+  flex: 1; overflow-y: auto; padding: 18px 16px 32px;
+  scrollbar-width: thin; scrollbar-color: var(--pink-m) transparent;
+}
+.dscroll::-webkit-scrollbar { width: 3px; }
+.dscroll::-webkit-scrollbar-thumb { background: var(--pink-m); border-radius: 3px; }
+
+.d-hero { display: flex; align-items: center; gap: 13px; margin-bottom: 16px; }
+.d-ico {
+  width: 56px; height: 56px; border-radius: 18px;
+  background: var(--pink-s); border: 2px solid var(--pink-m);
+  display: flex; align-items: center; justify-content: center; font-size: 28px; flex-shrink: 0;
+}
+.d-name { font-family: 'Gowun Dodum', serif; font-size: 19px; color: var(--t9); margin-bottom: 5px; line-height: 1.2; }
+.d-div { height: 1px; background: var(--border); margin: 14px 0; }
+.d-lbl { font-size: 10px; font-weight: 700; color: var(--t4); letter-spacing: .8px; text-transform: uppercase; margin-bottom: 6px; }
+.d-desc { font-size: 13px; color: var(--t6); line-height: 1.8; margin-bottom: 14px; }
+.d-row {
+  display: flex; align-items: flex-start; gap: 7px;
+  padding: 10px 12px; background: var(--off); border-radius: var(--r-sm);
+  margin-bottom: 8px; font-size: 12px; color: var(--t6);
+}
+.d-row .ico { flex-shrink: 0; }
+.d-row .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--gc); flex-shrink: 0; margin-top: 3px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font-size: 11.5px; font-weight: 500; padding: 5px 12px;
+  border-radius: var(--r-pill); background: var(--pink-s); color: var(--pink-d); border: 1px solid var(--pink-m);
+}
+
+/* ─── MOBILE BOTTOM SHEET ─── */
+#sheet {
+  position: fixed;
+  bottom: 0; left: 0; right: 0; z-index: 400;
+  border-radius: var(--r-xl) var(--r-xl) 0 0;
+  background: var(--white);
+  box-shadow: 0 -4px 28px rgba(0,0,0,.13);
+  transform: translateY(calc(100% - 66px));
+  transition: transform .38s cubic-bezier(.32,1,.64,1);
+  max-height: 80vh;
+  display: none; flex-direction: column; overflow: hidden;
+}
+#sheet.open { transform: translateY(0); }
+@media (max-width: 767px) { #sheet { display: flex; } }
+
+.sh-handle-area {
+  padding: 10px 0 5px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.sh-handle { width: 38px; height: 4px; background: var(--border2); border-radius: var(--r-pill); }
+.sh-peek {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 16px 10px; flex-shrink: 0;
+}
+.sh-peek-title { font-size: 13px; font-weight: 700; color: var(--t9); }
+.sh-peek-title span { color: var(--pink); }
+.sh-toggle {
+  width: 26px; height: 26px; border-radius: 50%;
+  background: var(--pink-s); border: none; cursor: pointer;
+  font-size: 12px; color: var(--pink);
+  display: flex; align-items: center; justify-content: center;
+}
+
+/* ─── MOBILE MINI POPUP ─── */
+#minipop {
+  position: fixed;
+  bottom: 80px; left: 50%;
+  transform: translateX(-50%) translateY(14px);
+  opacity: 0; pointer-events: none;
+  z-index: 600;
+  transition: all .26s cubic-bezier(.34,1.25,.64,1);
+  width: calc(100% - 28px); max-width: 480px;
+  display: none;
+}
+#minipop.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: all; }
+@media (max-width: 767px) { #minipop { display: block; } }
+
+.mp-inner {
+  background: var(--white); border: 1px solid var(--border);
+  border-radius: var(--r-lg); box-shadow: var(--sh-lg);
+  padding: 12px 14px;
+  display: flex; align-items: center; gap: 11px;
+}
+.mp-ico {
+  width: 44px; height: 44px; border-radius: 14px;
+  background: var(--pink-s);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px; flex-shrink: 0;
+}
+.mp-txt { flex: 1; min-width: 0; }
+.mp-name { font-size: 13.5px; font-weight: 700; color: var(--t9); margin-bottom: 2px; }
+.mp-addr { font-size: 11px; color: var(--t4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-more {
+  flex-shrink: 0; padding: 7px 12px;
+  background: var(--pink); color: var(--white);
+  border: none; border-radius: var(--r-pill);
+  font-family: 'Noto Sans KR', sans-serif; font-size: 11.5px; font-weight: 700;
+  cursor: pointer; box-shadow: var(--sh-pk);
+}
+.mp-x {
+  flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%;
+  background: var(--off); border: none; cursor: pointer; color: var(--t4); font-size: 12px;
+  display: flex; align-items: center; justify-content: center;
+}
+</style>
+</head>
+<body>
+
+<!-- Fixed top bar -->
+<div id="topbar">
+  <header class="header">
+    <div class="logo">
+      <div class="logo-ball">🧶</div>
+      <div>
+        <div class="logo-text"><b>카뜨</b> 명당 지도</div>
+        <div class="logo-sub">서울 뜨개질 명소 큐레이션</div>
+      </div>
+    </div>
+    <div class="header-stat">장소 <strong id="visCount">10</strong>곳</div>
+  </header>
+  <nav class="filter-bar">
+    <button class="filter-btn on" data-f="all"># 전체</button>
+    <button class="filter-btn" data-f="cafe"># 카페</button>
+    <button class="filter-btn" data-f="outdoor"># 야외야뜨</button>
+    <button class="filter-btn" data-f="workshop"># 뜨개공방</button>
+  </nav>
+</div>
+
+<!-- Map -->
+<div id="map"></div>
+
+<!-- Desktop side panel -->
+<div id="panel">
+  <div class="panel-hd">
+    <div class="panel-hd-title">🗺 서울 뜨개 명당</div>
+    <div class="panel-hd-sub">장소를 클릭하면 상세 정보를 확인해요</div>
+  </div>
+  <div class="clist" id="clist"></div>
+  <!-- Detail panel -->
+  <div class="dpanel" id="dpanel">
+    <div class="dnav">
+      <button class="back-btn" id="dback">←</button>
+      <span class="back-lbl">목록으로</span>
+    </div>
+    <div class="dscroll" id="dscroll"></div>
+  </div>
+</div>
+
+<!-- Mobile bottom sheet -->
+<div id="sheet">
+  <div class="sh-handle-area" id="shHandle">
+    <div class="sh-handle"></div>
+  </div>
+  <div class="sh-peek">
+    <div class="sh-peek-title">명당 <span id="shCount">10</span>곳</div>
+    <button class="sh-toggle" id="shToggle">↑</button>
+  </div>
+  <div class="clist" id="shList" style="flex:1;overflow-y:auto;padding:4px 8px 24px;"></div>
+  <div class="dpanel" id="shDpanel">
+    <div class="dnav">
+      <button class="back-btn" id="shDback">←</button>
+      <span class="back-lbl">목록으로</span>
+    </div>
+    <div class="dscroll" id="shDscroll"></div>
+  </div>
+</div>
+
+<!-- Mobile mini popup -->
+<div id="minipop">
+  <div class="mp-inner">
+    <div class="mp-ico" id="mpIco"></div>
+    <div class="mp-txt">
+      <div class="mp-name" id="mpName"></div>
+      <div class="mp-addr" id="mpAddr"></div>
+    </div>
+    <button class="mp-more" id="mpMore">상세보기</button>
+    <button class="mp-x" id="mpX">✕</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+/* ── DATA ── */
+const PLACES = [
+  { id:1,  name:"바늘이야기 (연희점)", category:"workshop", icon:"🪡",
+    lat:37.5700, lng:126.9278,
+    address:"서대문구 연희로11가길 15",
+    hours:"매일 10:00 – 20:00",
+    desc:"뜨개인들의 성지로 불리는 서울 최대 규모 뜨개 전문점. 1층은 뜨개실·부자재 판매, 2층은 대형 카페를 운영해요. 야외·실내 테이블이 구분되어 있고 평점 4.8점의 핫스팟이에요.",
+    features:["대형 카페 2층","뜨개실 판매","야외 테이블","3시간 이용제","평점 4.8 ⭐"] },
+  { id:2,  name:"누뗀 (Nutten)", category:"cafe", icon:"🧁",
+    lat:37.4730, lng:127.0560,
+    address:"서초구 청계산로 119 B1–2F (청계산입구역 1번 출구)",
+    hours:"월~일 10:30 – 19:00 (수 정기휴무)",
+    desc:"유럽 감성 빈티지 인테리어와 탁 트인 마운틴뷰가 매력적인 니트카페. 가수 강민경·카더가든도 방문한 데이트 코스 명소예요. 1층에서 뜨개 용품과 패키지도 구매할 수 있어요.",
+    features:["유럽 빈티지 인테리어","마운틴뷰","뜨개 용품 판매","데이트 코스","오프라인 패키지"] },
+  { id:3,  name:"ABP LOUNGE", category:"cafe", icon:"☕",
+    lat:37.5650, lng:126.9740,
+    address:"서울 시내 (인스타그램 위치 참고)",
+    hours:"인스타그램 계정 확인",
+    desc:"사방이 아늑하게 감싸인 1인 좌석이 특출난 카페. 뜨개인들 사이에서 '집중하기 최고'라고 입소문 난 숨은 명당이에요.",
+    features:["1인 좌석 최적","아늑한 인테리어","집중도 UP","인스타 핫플"] },
+  { id:4,  name:"카페이음 & 니트카페", category:"cafe", icon:"🌉",
+    lat:37.5495, lng:126.9643,
+    address:"중구 서울역 인근 서울로 7017",
+    hours:"운영시간 현장 확인 (2026년 3월 오픈)",
+    desc:"2026년 3월 오픈한 동행스토어 3호점. 뜨개질과 카페를 하나의 공간으로 연결했어요. 도보 4분 거리 니트카페에서 뜨개실·제품 판매 및 교육 프로그램도 운영해요.",
+    features:["2026년 신규 오픈","뜨개 교육 프로그램","카페 + 공방 복합","서울로 7017 위치"] },
+  { id:5,  name:"꼼지아뜰리에 (홍대)", category:"workshop", icon:"🎨",
+    lat:37.5545, lng:126.9222,
+    address:"마포구 홍대 인근",
+    hours:"평일 14:00–21:00 / 주말 14:00–18:00 (3인 이상 예약)",
+    desc:"스트레스를 해소하는 힐링 뜨개질 공방. 소규모 클래스를 운영하며 초보자도 편하게 배울 수 있는 분위기예요. 주말은 3인 이상 예약 필수예요.",
+    features:["힐링 클래스","초보자 환영","소규모 운영","예약 필수","📞 010-2723-6498"] },
+  { id:6,  name:"야나 뜨개공방 (Yarn-a)", category:"workshop", icon:"🧶",
+    lat:37.5690, lng:126.9860,
+    address:"중구 청계천로 204-1 태양빌딩 4층",
+    hours:"월~금 10:00 – 17:00",
+    desc:"청계천 인근의 뜨개질 전문점. 다양한 뜨개 용품을 빠르게 쇼핑할 수 있는 곳으로, 평일 낮 시간을 활용하기 좋아요.",
+    features:["전문 용품점","빠른 쇼핑","청계천 인근","평일 운영"] },
+  { id:7,  name:"쎄비하우스 (성수)", category:"workshop", icon:"🏠",
+    lat:37.5445, lng:127.0550,
+    address:"성동구 연무장5가길 28",
+    hours:"인스타그램 계정 확인",
+    desc:"성수 뜨개 필수 성지 중 하나. 감성적인 인테리어와 아늑한 분위기가 특징인 성수동 뜨개인들의 아지트예요.",
+    features:["성수 성지","감성 인테리어","뜨개인 아지트","성수동 핫플"] },
+  { id:8,  name:"베른 서울 (Bern Seoul)", category:"workshop", icon:"🇨🇭",
+    lat:37.5460, lng:127.0525,
+    address:"성동구 성수이로3길 10-1 1층",
+    hours:"인스타그램 계정 확인",
+    desc:"스위스 감성의 성수 뜨개 공방. 세련된 유럽풍 공간에서 고급 원사와 뜨개 도구를 만나볼 수 있어요.",
+    features:["스위스 브랜드","고급 원사","성수 위치","유럽 감성"] },
+  { id:9,  name:"메리노 (Merino)", category:"workshop", icon:"🐑",
+    lat:37.5438, lng:127.0440,
+    address:"성동구 서울숲길 24 1층",
+    hours:"인스타그램 계정 확인",
+    desc:"서울숲 옆 뜨개실 전문점. 메리노울 중심으로 고품질 원사를 판매해요. 서울숲 산책 후 들르기 좋은 위치예요.",
+    features:["메리노울 전문","고품질 원사","서울숲 인근","성수 성지"] },
+  { id:10, name:"구쯔 (Guzz)", category:"workshop", icon:"🎀",
+    lat:37.5443, lng:127.0468,
+    address:"성동구 서울숲2길 38-1 (서울숲 인근)",
+    hours:"인스타그램 계정 확인",
+    desc:"귀엽고 다채로운 뜨개 소품이 가득한 소품샵. 완성품 소품 구경과 구매가 가능하고, 볼거리가 풍성해 뜨개 감성을 충전하기 좋아요.",
+    features:["뜨개 소품 판매","귀여운 아이템","서울숲 인근","인스타 감성"] }
+];
+const CAT = { cafe:"카페", outdoor:"야외야뜨", workshop:"뜨개공방" };
+
+/* ── MAP ── */
+const map = L.map('map', {
+  center: [37.555, 126.985],
+  zoom: 12,
+  zoomControl: true,
+  scrollWheelZoom: true
+});
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd',
+  maxZoom: 19
+}).addTo(map);
+
+/* ── MARKERS ── */
+const mmap = {};
+function makeIcon(p, active=false) {
+  return L.divIcon({
+    className: '',
+    html: `<div class="ypin${active?' active':''}">
+             <div class="ypin-ball">${p.icon}</div>
+             <div class="ypin-label">${p.name}</div>
+           </div>`,
+    iconSize: [44, 70], iconAnchor: [22, 22]
+  });
+}
+PLACES.forEach(p => {
+  const m = L.marker([p.lat, p.lng], { icon: makeIcon(p) });
+  m.addTo(map);
+  m.on('click', () => pick(p.id));
+  mmap[p.id] = m;
+});
+
+/* ── STATE ── */
+let filter = 'all', active = null, sheetOpen = false;
+
+/* ── DETAIL HTML ── */
+function dhtml(p) {
+  return `
+  <div class="d-hero">
+    <div class="d-ico">${p.icon}</div>
+    <div>
+      <div class="d-name">${p.name}</div>
+      <span class="tag ${p.category}">${CAT[p.category]||p.category}</span>
+    </div>
+  </div>
+  <div class="d-div"></div>
+  <div class="d-lbl">소개</div>
+  <div class="d-desc">${p.desc}</div>
+  <div class="d-row"><span class="ico">📍</span><span>${p.address}</span></div>
+  <div class="d-row"><span class="dot"></span><span>${p.hours}</span></div>
+  <div class="d-div"></div>
+  <div class="d-lbl">특징</div>
+  <div class="chips">${p.features.map(f=>`<span class="chip">✦ ${f}</span>`).join('')}</div>`;
+}
+
+/* ── RENDER CARDS ── */
+function renderCards() {
+  ['clist','shList'].forEach(id => {
+    const el = document.getElementById(id);
+    el.innerHTML = '';
+    PLACES.forEach(p => {
+      const c = document.createElement('div');
+      c.className = `pcard${active===p.id?' active':''}${hidden(p)?' hidden':''}`;
+      c.dataset.id = p.id; c.dataset.cat = p.category;
+      c.innerHTML = `
+        <div class="pcard-ico">${p.icon}</div>
+        <div class="pcard-body">
+          <div class="pcard-top">
+            <div class="pcard-name">${p.name}</div>
+            <span class="tag ${p.category}">${CAT[p.category]||p.category}</span>
+          </div>
+          <div class="pcard-addr">${p.address}</div>
+          <div class="pcard-hours"><span class="dot"></span>${p.hours}</div>
+        </div>`;
+      c.onclick = () => pick(p.id, true);
+      el.appendChild(c);
+    });
+  });
+}
+
+function hidden(p) { return filter !== 'all' && p.category !== filter; }
+
+/* ── FILTER ── */
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.onclick = () => {
+    filter = btn.dataset.f;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('on'));
+    btn.classList.add('on');
+    applyFilter();
+    if (active) { const p=PLACES.find(x=>x.id===active); if(p&&hidden(p)) deselect(); }
+  };
+});
+function applyFilter() {
+  let n = 0;
+  PLACES.forEach(p => {
+    if (!hidden(p)) { mmap[p.id].addTo(map); n++; } else { mmap[p.id].remove(); }
+  });
+  document.querySelectorAll('.pcard').forEach(c => {
+    c.classList.toggle('hidden', hidden(PLACES.find(p=>p.id==c.dataset.id)));
+  });
+  document.getElementById('visCount').textContent = n;
+  document.getElementById('shCount').textContent = n;
+}
+
+/* ── SELECT ── */
+function pick(id, fromCard=false) {
+  active = id;
+  const p = PLACES.find(x=>x.id===id);
+  PLACES.forEach(x => mmap[x.id].setIcon(makeIcon(x, x.id===id)));
+  document.querySelectorAll('.pcard').forEach(c => c.classList.toggle('active', +c.dataset.id===id));
+  map.flyTo([p.lat, p.lng], 15, { duration: 0.9 });
+  if (window.innerWidth < 768) {
+    showMp(p);
+  } else {
+    document.getElementById('dscroll').innerHTML = dhtml(p);
+    document.getElementById('dpanel').classList.add('open');
+  }
+}
+function deselect() {
+  active = null;
+  PLACES.forEach(x => mmap[x.id].setIcon(makeIcon(x, false)));
+  document.querySelectorAll('.pcard').forEach(c => c.classList.remove('active'));
+  hideMp();
+  document.getElementById('dpanel').classList.remove('open');
+  document.getElementById('shDpanel').classList.remove('open');
+}
+map.on('click', () => { if(active) deselect(); });
+
+/* ── DETAIL BACK ── */
+document.getElementById('dback').onclick = deselect;
+document.getElementById('shDback').onclick = () => {
+  document.getElementById('shDpanel').classList.remove('open');
+  deselect();
+};
+
+/* ── MINI POPUP ── */
+function showMp(p) {
+  document.getElementById('mpIco').textContent = p.icon;
+  document.getElementById('mpName').textContent = p.name;
+  document.getElementById('mpAddr').textContent = p.address;
+  document.getElementById('mpMore').onclick = () => {
+    hideMp();
+    openSheet();
+    document.getElementById('shDscroll').innerHTML = dhtml(p);
+    document.getElementById('shDpanel').classList.add('open');
+  };
+  document.getElementById('minipop').classList.add('show');
+}
+function hideMp() { document.getElementById('minipop').classList.remove('show'); }
+document.getElementById('mpX').onclick = () => { hideMp(); deselect(); };
+
+/* ── BOTTOM SHEET ── */
+function openSheet() {
+  sheetOpen = true;
+  document.getElementById('sheet').classList.add('open');
+  document.getElementById('shToggle').textContent = '↓';
+}
+function toggleSheet() {
+  sheetOpen = !sheetOpen;
+  document.getElementById('sheet').classList.toggle('open', sheetOpen);
+  document.getElementById('shToggle').textContent = sheetOpen ? '↓' : '↑';
+}
+document.getElementById('shHandle').onclick = toggleSheet;
+document.getElementById('shToggle').onclick = toggleSheet;
+
+/* ── INIT ── */
+renderCards();
+// Leaflet MUST be told the container size after it's painted
+window.addEventListener('load', () => { map.invalidateSize(); });
+setTimeout(() => { map.invalidateSize(); }, 200);
+window.addEventListener('resize', () => { map.invalidateSize(); });
+</script>
+</body>
+</html>
